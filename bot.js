@@ -764,3 +764,41 @@ bot.command("rating", (ctx) => {
   ctx.reply(text);
 });
 
+
+const pyramidGames = {};
+
+bot.command("piramida", (ctx) => {
+  const id = ctx.from.id;
+
+  pyramidGames[id] = {
+    safe: Math.floor(Math.random() * 3) + 1
+  };
+
+  ctx.reply(
+`🔺 PIRAMIDA
+
+1️⃣
+2️⃣
+3️⃣
+
+To'g'ri raqamni yuboring (1, 2 yoki 3).`);
+});
+
+bot.on("text", (ctx) => {
+  const id = ctx.from.id;
+
+  if (!pyramidGames[id]) return;
+
+  const choose = Number(ctx.message.text);
+
+  if (![1,2,3].includes(choose)) return;
+
+  if (choose === pyramidGames[id].safe) {
+    ctx.reply("🎉 To'g'ri! Siz 100 coin yutdingiz.");
+  } else {
+    ctx.reply(`❌ Yutqazdingiz!\nTo'g'ri javob: ${pyramidGames[id].safe}`);
+  }
+
+  delete pyramidGames[id];
+});
+
