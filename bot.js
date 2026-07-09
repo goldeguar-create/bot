@@ -802,3 +802,110 @@ bot.on("text", (ctx) => {
   delete pyramidGames[id];
 });
 
+
+// ================== PIRAMIDA O'YINI ==================
+
+const pyramidGames = {};
+
+bot.onText(/\/piramida/, (msg) => {
+  const chatId = msg.chat.id;
+
+  pyramidGames[chatId] = {
+    step: 1,
+    reward: 100
+  };
+
+  bot.sendMessage(chatId,
+    "🏛 PIRAMIDA O'YINI\n\n1-bosqich\n4 ta tugmadan bittasini tanlang.",
+    {
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: "1️⃣", callback_data: "pyr_1_1" },
+            { text: "2️⃣", callback_data: "pyr_1_2" }
+          ],
+          [
+            { text: "3️⃣", callback_data: "pyr_1_3" },
+            { text: "4️⃣", callback_data: "pyr_1_4" }
+          ]
+        ]
+      }
+    }
+  );
+});
+
+bot.on("callback_query", (query) => {
+
+  if (!query.data.startsWith("pyr_")) return;
+
+  const chatId = query.message.chat.id;
+
+  if (!pyramidGames[chatId]) return;
+
+  const game = pyramidGames[chatId];
+
+  const correct = Math.floor(Math.random()*4)+1;
+  const choose = Number(query.data.split("_")[2]);
+
+  if (choose !== correct) {
+
+    delete pyramidGames[chatId];
+
+    bot.editMessageText(
+      "💥 Noto'g'ri!\n\nSiz yutqazdingiz.",
+      {
+        chat_id: chatId,
+        message_id: query.message.message_id
+      }
+    );
+
+    return bot.answerCallbackQuery(query.id);
+
+  }
+
+  game.reward *= 2;
+
+  if (game.step === 4) {
+
+    bot.editMessageText(
+      `🎉 TABRIKLAYMIZ!\n\nSiz ${game.reward} coin yutdingiz!`,
+      {
+        chat_id: chatId,
+        message_id: query.message.message_id
+      }
+    );
+
+    delete pyramidGames[chatId];
+
+    return bot.answerCallbackQuery(query.id);
+
+  }
+
+  game.step++;
+
+  bot.editMessageText(
+    `✅ To'g'ri!\n\n${game.step}-bosqich\nMukofot: ${game.reward} coin`,
+    {
+      chat_id: chatId,
+      message_id: query.message.message_id,
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: "1️⃣", callback_data: `pyr_${game.step}_1` },
+            { text: "2️⃣", callback_data: `pyr_${game.step}_2` }
+          ],
+          [
+            { text: "3️⃣", callback_data: `pyr_${game.step}_3` },
+            { text: "4️⃣", callback_data: `pyr_${game.step}_4` }
+          ]
+        ]
+      }
+    }
+  );
+
+  bot.answerCallbackQuery(query.id);
+
+});
+
+// ================== END PIRAMIDA ==================
+
