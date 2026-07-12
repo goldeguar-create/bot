@@ -4,14 +4,16 @@ const fs = require('fs');
 const path = require('path');
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'Man_adminn'; // @ belgisiz
+
 if (!BOT_TOKEN) {
-  console.error('Ошибка: BOT_TOKEN не найден. Создайте файл .env на основе .env.example');
+  console.error('Xato: BOT_TOKEN topilmadi. .env faylini .env.example asosida yarating.');
   process.exit(1);
 }
 
 const bot = new Telegraf(BOT_TOKEN);
 
-// ---------- Простое хранилище (JSON-файл, без внешней БД) ----------
+// ==================== SAQLASH (JSON fayl) ====================
 const DB_PATH = path.join(__dirname, 'scores.json');
 
 function loadDB() {
@@ -29,31 +31,43 @@ function saveDB(db) {
 
 function getUser(db, userId, username) {
   if (!db[userId]) {
-    db[userId] = { username: username || 'Игрок', points: 0, games: 0 };
-  } else if (username) {
-    db[userId].username = username;
+    db[userId] = {
+      username: username || 'Player',
+      balance: 0,
+      lastBonus: 0,
+    };
+  } else {
+    if (username) db[userId].username = username;
+    if (db[userId].balance === undefined) db[userId].balance = 0;
+    if (db[userId].lastBonus === undefined) db[userId].lastBonus = 0;
   }
   return db[userId];
 }
 
-// ---------- Игры: emoji -> Telegram dice animation ----------
-// Telegram сам генерирует случайное число и красивую анимацию.
-// emoji: 🎲 (кубик 1-6), 🎯 (дартс 1-6, 6 = яблочко), 🏀 (баскетбол 1-5, 4-5 = попадание),
-// ⚽ (футбол 1-5, 3-5 = гол), 🎳 (боулинг 1-6, 6 = страйк), 🎰 (слот 1-64)
+// ==================== MENYU O'YINLARI (endi hammasi pul tikib o'ynaladi) ====================
 const GAMES = {
-  basketball: { emoji: '🏀', name: 'Баскетбол', win: (v) => v >= 4, points: 10 },
-  darts: { emoji: '🎯', name: 'Дартс', win: (v) => v === 6, points: 15 },
-  dice: { emoji: '🎲', name: 'Кубик', win: (v) => v === 6, points: 10 },
-  bowling: { emoji: '🎳', name: 'Боулинг', win: (v) => v === 6, points: 12 },
+  basketball: { emoji: '🏀', name: 'Basketbol', win: (v) => v >= 4 },
+  darts: { emoji: '🎯', name: 'Darts', win: (v) => v === 6 },
+  dice: { emoji: '🎲', name: 'Kub', win: (v) => v === 6 },
+  bowling: { emoji: '🎳', name: 'Boulling', win: (v) => v === 6 },
 };
 
 function mainMenu() {
   return {
     reply_markup: {
       inline_keyboard: [
-        [{ text: '🏀 Баскетбол', callback_data: 'play_basketball' }, { text: '🎯 Дартс', callback_data: 'play_darts' }],
-        [{ text: '🎲 Кубик', callback_data: 'play_dice' }, { text: '🎳 Боулинг', callback_data: 'play_bowling' }],
-        [{ text: '🏆 Рейтинг', callback_data: 'leaderboard' }, { text: 'ℹ️ Правила', callback_data: 'rules' }],
+        [
+          { text: '🏀 Basketbol', callback_data: 'play_basketball' },
+          { text: '🎯 Darts', callback_data: 'play_darts' },
+        ],
+        [
+          { text: '🎲 Kub', callback_data: 'play_dice' },
+          { text: '🎳 Boulling', callback_data: 'play_bowling' },
+        ],
+        [
+          { text: '🏆 Reyting', callback_data: 'leaderboard' },
+          { text: 'ℹ️ Qoidalar', callback_data: 'rules' },
+        ],
       ],
     },
   };
@@ -64,74 +78,37 @@ bot.start((ctx) => {
   getUser(db, ctx.from.id, ctx.from.username || ctx.from.first_name);
   saveDB(db);
   ctx.reply(
-    `👋 Привет, ${ctx.from.first_name}!\n\n` +
-      `Это бот с мини-играми: баскетбол, дартс, кубик и боулинг.\n` +
-      `Игра полностью бесплатная — очки нужны только для рейтинга, без денег и вывода.\n\n` +
-      `Выбери игру:`,
+    `👋 Salom, ${ctx.from.first_name}!\n\n` +
+      `Bu mini-o'yinlar boti. Tugmani bossangiz, avval "qancha coin tikasiz?" deb so'raydi, ` +
+      `siz raqam yozasiz — agar yutsangiz tikkan puling 2x bo'lib qaytadi, yutqazsangiz o'sha summa kuyadi.\n\n` +
+      `Coin balansingizni /balance bilan ko'rasiz, /bonus bilan har kuni +100 coin olasiz.\n\n` +
+      `O'yin tanlang:`,
     mainMenu()
   );
 });
 
-bot.command('menu', (ctx) => ctx.reply('Выбери игру:', mainMenu()));
-
-bot.command('top', (ctx) => sendLeaderboard(ctx));
-bot.command('rating', (ctx) => sendLeaderboard(ctx));
+bot.command('menu', (ctx) => ctx.reply("O'yin tanlang:", mainMenu()));
 
 function sendLeaderboard(ctx) {
   const db = loadDB();
   const list = Object.values(db)
-    .sort((a, b) => b.points - a.points)
+    .sort((a, b) => (b.balance || 0) - (a.balance || 0))
     .slice(0, 10);
 
   if (list.length === 0) {
-    return ctx.reply('Рейтинг пока пуст. Сыграй первым! 🎮');
+    return ctx.reply("🏆 Reyting hali bo'sh. Birinchi bo'lib o'ynang! 🎮");
   }
 
   const medals = ['🥇', '🥈', '🥉'];
-  let text = '🏆 Топ-10 игроков:\n\n';
+  let text = "🏆 TOP 10 (coin bo'yicha)\n\n";
   list.forEach((u, i) => {
     const medal = medals[i] || `${i + 1}.`;
-    text += `${medal} ${u.username} — ${u.points} очков (${u.games} игр)\n`;
+    text += `${medal} ${u.username} — 💰 ${u.balance || 0} coin\n`;
   });
   ctx.reply(text);
 }
-
-async function playGame(ctx, gameKey) {
-  const game = GAMES[gameKey];
-  if (!game) return;
-
-  const dice = await ctx.replyWithDice({ emoji: game.emoji });
-  const value = dice.dice.value;
-
-  // Ждём, пока проиграется анимация Telegram
-  await new Promise((r) => setTimeout(r, 3000));
-
-  const db = loadDB();
-  const user = getUser(db, ctx.from.id, ctx.from.username || ctx.from.first_name);
-  user.games += 1;
-
-  const win = game.win(value);
-  if (win) {
-    user.points += game.points;
-    saveDB(db);
-    await ctx.reply(
-      `🎉 Победа в игре «${game.name}»! +${game.points} очков.\nВсего очков: ${user.points}`,
-      mainMenu()
-    );
-  } else {
-    saveDB(db);
-    await ctx.reply(
-      `😔 Не в этот раз в игре «${game.name}». Попробуй ещё раз!\nВсего очков: ${user.points}`,
-      mainMenu()
-    );
-  }
-}
-
-bot.action(/play_(.+)/, async (ctx) => {
-  await ctx.answerCbQuery();
-  const gameKey = ctx.match[1];
-  await playGame(ctx, gameKey);
-});
+bot.command('rating', sendLeaderboard);
+bot.command('top', sendLeaderboard);
 
 bot.action('leaderboard', async (ctx) => {
   await ctx.answerCbQuery();
@@ -141,738 +118,317 @@ bot.action('leaderboard', async (ctx) => {
 bot.action('rules', async (ctx) => {
   await ctx.answerCbQuery();
   ctx.reply(
-    '📜 Правила:\n\n' +
-      '🏀 Баскетбол — попадание в кольцо засчитывается как победа\n' +
-      '🎯 Дартс — попадание точно в центр (6) — победа\n' +
-      '🎲 Кубик — выпадение 6 — победа\n' +
-      '🎳 Боулинг — страйк (6) — победа\n\n' +
-      'Игра бесплатна, очки только для рейтинга. Никаких денег и вывода средств.'
+    "📜 Qoidalar:\n\n" +
+      "🏀 Basketbol — halqaga tushsa g'alaba\n" +
+      "🎯 Darts — markazga (6) tushsa g'alaba\n" +
+      "🎲 Kub — 6 chiqsa g'alaba\n" +
+      "🎳 Boulling — strayk (6) g'alaba\n\n" +
+      "Tugmani bossangiz — necha coin tikishni so'raydi.\n" +
+      "Yutsangiz — tikkan pulingiz 2x bo'lib qaytadi.\n" +
+      "Yutqazsangiz — tikkan pulingiz kuyadi.\n\n" +
+      "Balans: /balance — Kunlik bonus: /bonus\n" +
+      "To'g'ridan-to'g'ri komanda bilan ham o'ynash mumkin: /dice, /basket, /bowling, /football, /slots, /piramida (summa bilan, masalan /dice 100)"
   );
 });
 
-bot.launch().then(() => console.log('Бот запущен ✅'));
-
-process.once('SIGINT', () => bot.stop('SIGINT'));
-process.once('SIGTERM', () => bot.stop('SIGTERM'));
-
-
-bot.command("bonus", (ctx) => {
+// ==================== COIN TIZIMI ====================
+bot.command('balance', (ctx) => {
   const db = loadDB();
-  const user = getUser(
-    db,
-    ctx.from.id,
-    ctx.from.username || ctx.from.first_name
-  );
+  const user = getUser(db, ctx.from.id, ctx.from.username || ctx.from.first_name);
+  saveDB(db);
+  ctx.reply(`💰 Balans\n\n👤 ${user.username}\n🪙 Coin: ${user.balance}`);
+});
+
+bot.command('bonus', (ctx) => {
+  const db = loadDB();
+  const user = getUser(db, ctx.from.id, ctx.from.username || ctx.from.first_name);
 
   const now = Date.now();
-
   if (now - user.lastBonus < 24 * 60 * 60 * 1000) {
-    return ctx.reply("⏰ Bonusni 24 soatdan keyin olishingiz mumkin.");
+    const qoldi = 24 * 60 * 60 * 1000 - (now - user.lastBonus);
+    const soat = Math.ceil(qoldi / (60 * 60 * 1000));
+    return ctx.reply(`⏰ Keyingi bonusgacha ${soat} soat qoldi.`);
   }
 
-  user.balance += 20;
+  user.balance += 100;
   user.lastBonus = now;
   saveDB(db);
 
-  ctx.reply(`🎁 Bonus olindi!\n\n+20 coin\n\n💰 Balans: ${user.balance}`);
+  ctx.reply(`🎁 Bonus olindi!\n\n+100 🪙 coin\n\n💰 Balans: ${user.balance}`);
 });
 
-
-bot.command("balance", (ctx) => {
-  const db = loadDB();
-  const user = getUser(
-    db,
-    ctx.from.id,
-    ctx.from.username || ctx.from.first_name
-  );
-
-  if (!user.balance) user.balance = 0;
-  saveDB(db);
-
-  ctx.reply(
-`💰 Balans
-
-👤 ${user.username}
-💵 ${user.balance} coin
-🏆 ${user.points} ochko`
-  );
-});
-
-bot.command("bonus", (ctx) => {
-  const db = loadDB();
-  const user = getUser(
-    db,
-    ctx.from.id,
-    ctx.from.username || ctx.from.first_name
-  );
-
-  if (!user.balance) user.balance = 0;
-  if (!user.lastBonus) user.lastBonus = 0;
-
-  const now = Date.now();
-
-  if (now - user.lastBonus < 24 * 60 * 60 * 1000) {
-    return ctx.reply("⏰ Bonusni 24 soatdan keyin olishingiz mumkin.");
+// Admin: coin berish — faqat ADMIN_USERNAME uchun
+bot.command('give', (ctx) => {
+  if (!ctx.from.username || ctx.from.username.toLowerCase() !== ADMIN_USERNAME.toLowerCase()) {
+    return ctx.reply('⛔ Bu komanda faqat admin uchun.');
   }
 
-  user.balance += 20;
-  user.lastBonus = now;
-
-  saveDB(db);
-
-  ctx.reply(
-`🎁 Bonus olindi!
-
-+20 coin
-
-💰 Balans: ${user.balance}`
-  );
-});
-
-
-bot.command("football", async (ctx) => {
-  const args = ctx.message.text.split(" ");
-
-  if (!args[1]) {
-    return ctx.reply("❌ Foydalanish:\n/football 100");
-  }
-
-  const bet = Number(args[1]);
-
-  if (isNaN(bet) || bet <= 0) {
-    return ctx.reply("❌ Noto'g'ri summa.");
-  }
-
-  const db = loadDB();
-  const user = getUser(
-    db,
-    ctx.from.id,
-    ctx.from.username || ctx.from.first_name
-  );
-
-  if (!user.balance) user.balance = 0;
-
-  if (user.balance < bet) {
-    return ctx.reply("❌ Balansingiz yetarli emas.");
-  }
-
-  const msg = await ctx.replyWithDice({ emoji: "⚽" });
-  const value = msg.dice.value;
-
-  setTimeout(() => {
-    if (value >= 3) {
-      user.balance += bet;
-      ctx.reply(`⚽ GOOOL!\n\n+${bet} coin\n\n💰 Balans: ${user.balance}`);
-    } else {
-      user.balance -= bet;
-      ctx.reply(`❌ Mag'lubiyat!\n\n-${bet} coin\n\n💰 Balans: ${user.balance}`);
-    }
-
-    saveDB(db);
-  }, 3500);
-});
-
-
-bot.command("basket", async (ctx) => {
-  const args = ctx.message.text.split(" ");
-
-  if (!args[1]) {
-    return ctx.reply("❌ Foydalanish:\n/basket 50");
-  }
-
-  const bet = parseInt(args[1]);
-
-  if (isNaN(bet) || bet <= 0) {
-    return ctx.reply("❌ Tikish summasi noto'g'ri.");
-  }
-
-  const db = loadDB();
-  const user = getUser(
-    db,
-    ctx.from.id,
-    ctx.from.username || ctx.from.first_name
-  );
-
-  if (!user.balance) user.balance = 0;
-
-  if (user.balance < bet) {
-    return ctx.reply("❌ Balansingiz yetarli emas.");
-  }
-
-  const dice = await ctx.replyWithDice({ emoji: "🏀" });
-
-  setTimeout(() => {
-    if (dice.dice.value >= 4) {
-      user.balance += bet;
-      ctx.reply(`🏀 GOL!\n✅ +${bet} coin\n💰 Balans: ${user.balance}`);
-    } else {
-      user.balance -= bet;
-      ctx.reply(`❌ Yutqazdingiz!\n➖ ${bet} coin\n💰 Balans: ${user.balance}`);
-    }
-
-    saveDB(db);
-  }, 3500);
-});
-
-
-bot.command("bowling", async (ctx) => {
-  const args = ctx.message.text.split(" ");
-
-  if (!args[1]) {
-    return ctx.reply("❌ Foydalanish:\n/bowling 50");
-  }
-
-  const bet = parseInt(args[1]);
-
-  if (isNaN(bet) || bet <= 0) {
-    return ctx.reply("❌ Tikish summasi noto'g'ri.");
-  }
-
-  const db = loadDB();
-  const user = getUser(
-    db,
-    ctx.from.id,
-    ctx.from.username || ctx.from.first_name
-  );
-
-  if (!user.balance) user.balance = 0;
-
-  if (user.balance < bet) {
-    return ctx.reply("❌ Balansingiz yetarli emas.");
-  }
-
-  const dice = await ctx.replyWithDice({ emoji: "🎳" });
-
-  setTimeout(() => {
-    if (dice.dice.value === 6) {
-      user.balance += bet;
-      ctx.reply(`🎳 STRIKE!\n✅ +${bet} coin\n💰 Balans: ${user.balance}`);
-    } else {
-      user.balance -= bet;
-      ctx.reply(`❌ Yutqazdingiz!\n➖ ${bet} coin\n💰 Balans: ${user.balance}`);
-    }
-
-    saveDB(db);
-  }, 3500);
-});
-
-
-
-
-
-
-
-
-
-
-bot.command("give", (ctx) => {
-  if (ctx.from.username !== "Man_adminn") {
-    return ctx.reply("⛔ Bu komanda faqat admin uchun.");
-  }
-
-  const args = ctx.message.text.split(" ");
-
+  const args = ctx.message.text.trim().split(/\s+/);
   if (args.length < 3) {
-    return ctx.reply("Foydalanish:\n/give @username 1000");
+    return ctx.reply('Foydalanish:\n/give @username 1000');
   }
 
-  const username = args[1].replace("@", "").toLowerCase();
+  const targetUsername = args[1].replace('@', '').toLowerCase();
   const amount = Number(args[2]);
-
   if (isNaN(amount) || amount <= 0) {
     return ctx.reply("❌ Noto'g'ri summa.");
   }
 
   const db = loadDB();
   let found = false;
-
   for (const id in db) {
-    if (
-      db[id].username &&
-      db[id].username.toLowerCase() === username
-    ) {
-      if (!db[id].balance) db[id].balance = 0;
-
-      db[id].balance += amount;
-      saveDB(db);
-
+    if (db[id].username && db[id].username.toLowerCase() === targetUsername) {
+      db[id].balance = (db[id].balance || 0) + amount;
       found = true;
       break;
     }
   }
 
   if (!found) {
-    return ctx.reply("❌ Foydalanuvchi topilmadi.");
+    return ctx.reply("❌ Foydalanuvchi topilmadi (u botga kamida bitta marta /start yozgan bo'lishi kerak).");
   }
 
-  ctx.reply(`✅ @${username} ga ${amount} coin berildi.`);
+  saveDB(db);
+  ctx.reply(`✅ @${targetUsername} ga ${amount} 🪙 coin berildi.`);
 });
 
-
-bot.command("dice", async (ctx) => {
-  const args = ctx.message.text.split(" ");
-
+// ==================== YORDAMCHI FUNKSIYALAR (tikish) ====================
+function parseBet(ctx, usageText) {
+  const args = ctx.message.text.trim().split(/\s+/);
   if (!args[1]) {
-    return ctx.reply("❌ Foydalanish:\n/dice 100");
+    ctx.reply(`❌ Foydalanish:\n${usageText}`);
+    return null;
   }
-
   const bet = Number(args[1]);
-
-  if (isNaN(bet) || bet <= 0) {
-    return ctx.reply("❌ Noto'g'ri summa.");
+  if (isNaN(bet) || bet <= 0 || !Number.isInteger(bet)) {
+    ctx.reply("❌ Noto'g'ri summa. Butun musbat son kiriting.");
+    return null;
   }
+  return bet;
+}
 
+function getBettingUser(ctx, bet) {
   const db = loadDB();
-
-  const user = getUser(
-    db,
-    ctx.from.id,
-    ctx.from.username || ctx.from.first_name
-  );
-
-  if (!user.balance) user.balance = 0;
-
+  const user = getUser(db, ctx.from.id, ctx.from.username || ctx.from.first_name);
   if (user.balance < bet) {
-    return ctx.reply("❌ Balansingiz yetarli emas.");
+    ctx.reply(`❌ Balansingiz yetarli emas. Joriy balans: ${user.balance} 🪙`);
+    return null;
   }
+  return { db, user };
+}
 
-  const dice = await ctx.replyWithDice({ emoji: "🎲" });
-
+// umumiy: dice-o'yinini o'ynatib, yutsa 2x (ya'ni +bet), yutqazsa -bet qiladi
+async function runDiceGame(ctx, emoji, isWin, bet, db, user, winText, loseText) {
+  const dice = await ctx.replyWithDice({ emoji });
   setTimeout(() => {
-
-    if (dice.dice.value === 6) {
+    if (isWin(dice.dice.value)) {
       user.balance += bet;
-
-      ctx.reply(
-`🎲 DICE YUTDI! 🎉
-
-✅ +${bet} coin
-
-💰 Balans: ${user.balance}`
-      );
-
+      ctx.reply(`${winText}\n\n✅ +${bet} coin (2x qaytdi)\n\n💰 Balans: ${user.balance}`);
     } else {
-
       user.balance -= bet;
-
-      ctx.reply(
-`🎲 Yutqazdingiz 😢
-
-❌ -${bet} coin
-
-💰 Balans: ${user.balance}`
-      );
-
+      ctx.reply(`${loseText}\n\n➖ ${bet} coin\n\n💰 Balans: ${user.balance}`);
     }
-
     saveDB(db);
-
   }, 3500);
+}
+
+// ==================== MENYU TUGMALARI: AVVAL SUMMA SO'RAYDI ====================
+const pendingBet = {}; // userId -> gameKey ('basketball' | 'darts' | 'dice' | 'bowling')
+
+bot.action(/play_(.+)/, async (ctx) => {
+  await ctx.answerCbQuery();
+  const gameKey = ctx.match[1];
+  const game = GAMES[gameKey];
+  if (!game) return;
+
+  pendingBet[ctx.from.id] = gameKey;
+  await ctx.reply(
+    `${game.emoji} ${game.name} o'ynash uchun necha coin tikasiz?\n\nMasalan: 100\n\n(Bekor qilish uchun /menu yozing)`
+  );
 });
 
+bot.on('text', async (ctx, next) => {
+  const gameKey = pendingBet[ctx.from.id];
+  if (!gameKey) return next(); // pending tikish yo'q — boshqa handlerlarga o'tkazamiz
 
-bot.command("bowling", async (ctx) => {
-  const args = ctx.message.text.split(" ");
+  const game = GAMES[gameKey];
+  const bet = Number(ctx.message.text.trim());
 
-  if (!args[1]) {
-    return ctx.reply("❌ Foydalanish:\n/bowling 100");
-  }
-
-  const bet = Number(args[1]);
-
-  if (isNaN(bet) || bet <= 0) {
-    return ctx.reply("❌ Noto'g'ri summa.");
+  if (isNaN(bet) || bet <= 0 || !Number.isInteger(bet)) {
+    return ctx.reply("❌ Noto'g'ri summa. Butun musbat son yozing (masalan: 100), yoki /menu bilan bekor qiling.");
   }
 
   const db = loadDB();
-
-  const user = getUser(
-    db,
-    ctx.from.id,
-    ctx.from.username || ctx.from.first_name
-  );
-
-  if (!user.balance) user.balance = 0;
-
+  const user = getUser(db, ctx.from.id, ctx.from.username || ctx.from.first_name);
   if (user.balance < bet) {
-    return ctx.reply("❌ Balansingiz yetarli emas.");
+    delete pendingBet[ctx.from.id];
+    return ctx.reply(`❌ Balansingiz yetarli emas. Joriy balans: ${user.balance} 🪙`);
   }
 
-  const dice = await ctx.replyWithDice({ emoji: "🎳" });
+  delete pendingBet[ctx.from.id];
 
-  setTimeout(() => {
-
-    if (dice.dice.value === 6) {
-      user.balance += bet;
-
-      ctx.reply(
-`🎳 STRIKE! 🔥
-
-✅ +${bet} coin
-
-💰 Balans: ${user.balance}`
-      );
-
-    } else {
-
-      user.balance -= bet;
-
-      ctx.reply(
-`🎳 Miss 😢
-
-❌ -${bet} coin
-
-💰 Balans: ${user.balance}`
-      );
-    }
-
-    saveDB(db);
-
-  }, 3500);
+  await runDiceGame(
+    ctx,
+    game.emoji,
+    game.win,
+    bet,
+    db,
+    user,
+    `${game.emoji} Yutdingiz! 🎉 (${game.name})`,
+    `${game.emoji} Yutqazdingiz 😢 (${game.name})`
+  );
 });
 
+// ==================== TO'G'RIDAN-TO'G'RI KOMANDALAR (summa bilan, masalan /dice 100) ====================
+bot.command('dice', async (ctx) => {
+  const bet = parseBet(ctx, '/dice 100');
+  if (bet === null) return;
+  const res = getBettingUser(ctx, bet);
+  if (!res) return;
+  await runDiceGame(ctx, '🎲', (v) => v === 6, bet, res.db, res.user, '🎲 Yutdingiz! 🎉', '🎲 Yutqazdingiz 😢');
+});
 
-bot.command("slots", async (ctx) => {
-  const args = ctx.message.text.split(" ");
+bot.command('football', async (ctx) => {
+  const bet = parseBet(ctx, '/football 100');
+  if (bet === null) return;
+  const res = getBettingUser(ctx, bet);
+  if (!res) return;
+  await runDiceGame(ctx, '⚽', (v) => v >= 3, bet, res.db, res.user, '⚽ GOOOL!', "❌ Mag'lubiyat!");
+});
 
-  if (!args[1]) {
-    return ctx.reply("❌ Foydalanish:\n/slots 100");
-  }
+bot.command('basket', async (ctx) => {
+  const bet = parseBet(ctx, '/basket 50');
+  if (bet === null) return;
+  const res = getBettingUser(ctx, bet);
+  if (!res) return;
+  await runDiceGame(ctx, '🏀', (v) => v >= 4, bet, res.db, res.user, '🏀 GOL!', '❌ Yutqazdingiz!');
+});
 
-  const bet = Number(args[1]);
+bot.command('bowling', async (ctx) => {
+  const bet = parseBet(ctx, '/bowling 50');
+  if (bet === null) return;
+  const res = getBettingUser(ctx, bet);
+  if (!res) return;
+  await runDiceGame(ctx, '🎳', (v) => v === 6, bet, res.db, res.user, '🎳 STRIKE! 🔥', '🎳 Miss 😢');
+});
 
-  if (isNaN(bet) || bet <= 0) {
-    return ctx.reply("❌ Noto'g'ri summa.");
-  }
+bot.command('slots', async (ctx) => {
+  const bet = parseBet(ctx, '/slots 100');
+  if (bet === null) return;
+  const res = getBettingUser(ctx, bet);
+  if (!res) return;
+  const { db, user } = res;
 
-  const db = loadDB();
-
-  const user = getUser(
-    db,
-    ctx.from.id,
-    ctx.from.username || ctx.from.first_name
-  );
-
-  if (!user.balance) user.balance = 0;
-
-  if (user.balance < bet) {
-    return ctx.reply("❌ Balansingiz yetarli emas.");
-  }
-
-  const dice = await ctx.replyWithDice({ emoji: "🎰" });
-
+  const dice = await ctx.replyWithDice({ emoji: '🎰' });
   setTimeout(() => {
-
     const value = dice.dice.value;
-
     if (value === 64) {
       user.balance += bet * 10;
-
-      ctx.reply(
-`🎰 JACKPOT! 🔥🔥🔥
-
-💎 +${bet * 10} coin
-
-💰 Balans: ${user.balance}`
-      );
-
+      ctx.reply(`🎰 JACKPOT! 🔥🔥🔥\n💎 +${bet * 10} coin\n💰 Balans: ${user.balance}`);
     } else if (value >= 50) {
       user.balance += bet * 3;
-
-      ctx.reply(
-`🎰 Katta yutuq! 🎉
-
-✅ +${bet * 3} coin
-
-💰 Balans: ${user.balance}`
-      );
-
+      ctx.reply(`🎰 Katta yutuq! 🎉\n✅ +${bet * 3} coin\n💰 Balans: ${user.balance}`);
     } else {
       user.balance -= bet;
-
-      ctx.reply(
-`🎰 Omad kelmadi 😢
-
-❌ -${bet} coin
-
-💰 Balans: ${user.balance}`
-      );
+      ctx.reply(`🎰 Omad kelmadi 😢\n➖ ${bet} coin\n💰 Balans: ${user.balance}`);
     }
-
     saveDB(db);
-
   }, 3500);
 });
 
+// ==================== PIRAMIDA O'YINI ====================
+const pyramidGames = {}; // key: userId -> { bet, step, reward, correctIndex }
 
-/* ===== COIN SYSTEM ===== */
+function pyramidKeyboard(step) {
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '1️⃣', callback_data: `pyr_${step}_1` },
+          { text: '2️⃣', callback_data: `pyr_${step}_2` },
+        ],
+        [
+          { text: '3️⃣', callback_data: `pyr_${step}_3` },
+          { text: '4️⃣', callback_data: `pyr_${step}_4` },
+        ],
+      ],
+    },
+  };
+}
 
-// balans ko'rish
-bot.command("balance", (ctx) => {
+bot.command('piramida', (ctx) => {
+  const bet = parseBet(ctx, '/piramida 100');
+  if (bet === null) return;
+
   const db = loadDB();
+  const user = getUser(db, ctx.from.id, ctx.from.username || ctx.from.first_name);
+  if (user.balance < bet) {
+    return ctx.reply(`❌ Balansingiz yetarli emas. Joriy balans: ${user.balance} 🪙`);
+  }
 
-  const user = getUser(
-    db,
-    ctx.from.id,
-    ctx.from.username || ctx.from.first_name
-  );
-
-  if (!user.balance) user.balance = 0;
-
+  user.balance -= bet;
   saveDB(db);
 
-  ctx.reply(
-`💰 Balans
-
-👤 ${user.username}
-🪙 Coin: ${user.balance}`
-  );
-});
-
-
-// kunlik bonus
-bot.command("bonus", (ctx) => {
-  const db = loadDB();
-
-  const user = getUser(
-    db,
-    ctx.from.id,
-    ctx.from.username || ctx.from.first_name
-  );
-
-  if (!user.balance) user.balance = 0;
-  if (!user.lastBonus) user.lastBonus = 0;
-
-  const time = Date.now();
-
-  if (time - user.lastBonus < 86400000) {
-    return ctx.reply("⏰ Bonusni 24 soatdan keyin olasiz.");
-  }
-
-  user.balance += 100;
-  user.lastBonus = time;
-
-  saveDB(db);
-
-  ctx.reply(
-`🎁 Bonus olindi!
-
-+100 🪙 coin
-
-💰 Balans: ${user.balance}`
-  );
-});
-
-
-// admin coin berish
-bot.command("give", (ctx) => {
-
-  if (ctx.from.username !== "Man_adminn") {
-    return ctx.reply("⛔ Admin emasiz.");
-  }
-
-  const args = ctx.message.text.split(" ");
-
-  if (!args[1] || !args[2]) {
-    return ctx.reply(
-      "Foydalanish:\n/give @username 1000"
-    );
-  }
-
-  const name = args[1].replace("@","").toLowerCase();
-  const amount = Number(args[2]);
-
-  const db = loadDB();
-
-  for (const id in db) {
-
-    if (
-      db[id].username &&
-      db[id].username.toLowerCase() === name
-    ){
-
-      if (!db[id].balance)
-        db[id].balance = 0;
-
-      db[id].balance += amount;
-
-      saveDB(db);
-
-      return ctx.reply(
-        `✅ @${name} ga ${amount} 🪙 coin berildi`
-      );
-    }
-  }
-
-  ctx.reply("❌ Foydalanuvchi topilmadi.");
-});
-
-
-bot.command("rating", (ctx) => {
-  const db = loadDB();
-
-  const users = Object.values(db)
-    .sort((a, b) => (b.balance || 0) - (a.balance || 0))
-    .slice(0, 10);
-
-  if (users.length === 0) {
-    return ctx.reply("🏆 Reyting bo'sh.");
-  }
-
-  let text = "🏆 TOP 10 O'YINCHILAR\n\n";
-
-  users.forEach((user, index) => {
-
-    let medal;
-
-    if (index === 0) medal = "🥇";
-    else if (index === 1) medal = "🥈";
-    else if (index === 2) medal = "🥉";
-    else medal = `${index + 1}.`;
-
-    text += `${medal} ${user.username || "Player"} — 🪙 ${user.balance || 0}\n`;
-  });
-
-  ctx.reply(text);
-});
-
-
-bot.command("rating", (ctx) => {
-  const db = loadDB();
-
-  const users = Object.values(db)
-    .sort((a, b) => (b.balance || 0) - (a.balance || 0))
-    .slice(0, 10);
-
-  if (users.length === 0) {
-    return ctx.reply("🏆 Reyting bo'sh.");
-  }
-
-  let text = "💰 COIN BO'YICHA TOP 10\n\n";
-
-  users.forEach((user, i) => {
-    let place;
-
-    if (i === 0) place = "🥇";
-    else if (i === 1) place = "🥈";
-    else if (i === 2) place = "🥉";
-    else place = `${i + 1}.`;
-
-    text += `${place} ${user.username || "Player"} — 💰 ${user.balance || 0} coin\n`;
-  });
-
-  ctx.reply(text);
-});
-
-
-const pyramidGames = {};
-
-
-
-
-// ================== PIRAMIDA O'YINI ==================
-
-const pyramidGames = {};
-
-bot.onText(/\/piramida/, (msg) => {
-  const chatId = msg.chat.id;
-
-  pyramidGames[chatId] = {
+  pyramidGames[ctx.from.id] = {
+    bet,
     step: 1,
-    reward: 100
+    reward: bet * 2,
+    correctIndex: Math.floor(Math.random() * 4) + 1,
   };
 
-  bot.sendMessage(chatId,
-    "🏛 PIRAMIDA O'YINI\n\n1-bosqich\n4 ta tugmadan bittasini tanlang.",
-    {
-      reply_markup: {
-        inline_keyboard: [
-          [
-            { text: "1️⃣", callback_data: "pyr_1_1" },
-            { text: "2️⃣", callback_data: "pyr_1_2" }
-          ],
-          [
-            { text: "3️⃣", callback_data: "pyr_1_3" },
-            { text: "4️⃣", callback_data: "pyr_1_4" }
-          ]
-        ]
-      }
-    }
+  ctx.reply(
+    `🏛 PIRAMIDA O'YINI BOSHLANDI!\n\n` +
+      `Tikilgan summa: ${bet} 🪙\n` +
+      `1-bosqich (4 bosqichdan)\n` +
+      `To'g'ri raqamni tanlang. Mukofot: ${bet * 2} coin`,
+    pyramidKeyboard(1)
   );
 });
 
-bot.on("callback_query", (query) => {
+bot.action(/pyr_(\d+)_(\d+)/, async (ctx) => {
+  await ctx.answerCbQuery();
 
-  if (!query.data.startsWith("pyr_")) return;
-
-  const chatId = query.message.chat.id;
-
-  if (!pyramidGames[chatId]) return;
-
-  const game = pyramidGames[chatId];
-
-  const correct = Math.floor(Math.random()*4)+1;
-  const choose = Number(query.data.split("_")[2]);
-
-  if (choose !== correct) {
-
-    delete pyramidGames[chatId];
-
-    bot.editMessageText(
-      "💥 Noto'g'ri!\n\nSiz yutqazdingiz.",
-      {
-        chat_id: chatId,
-        message_id: query.message.message_id
-      }
-    );
-
-    return bot.answerCallbackQuery(query.id);
-
+  const userId = ctx.from.id;
+  const game = pyramidGames[userId];
+  if (!game) {
+    return ctx.reply("⚠️ Faol o'yin topilmadi. Yangi o'yin uchun: /piramida 100");
   }
 
-  game.reward *= 2;
+  const step = Number(ctx.match[1]);
+  const choice = Number(ctx.match[2]);
+  if (step !== game.step) return;
+
+  if (choice !== game.correctIndex) {
+    delete pyramidGames[userId];
+    return ctx.editMessageText(
+      `💥 Noto'g'ri!\n\nYutqazdingiz. Tikilgan ${game.bet} coin kuyib ketdi.\n\nYana urinish: /piramida ${game.bet}`
+    );
+  }
 
   if (game.step === 4) {
+    const db = loadDB();
+    const user = getUser(db, userId, ctx.from.username || ctx.from.first_name);
+    user.balance += game.reward;
+    saveDB(db);
+    delete pyramidGames[userId];
 
-    bot.editMessageText(
-      `🎉 TABRIKLAYMIZ!\n\nSiz ${game.reward} coin yutdingiz!`,
-      {
-        chat_id: chatId,
-        message_id: query.message.message_id
-      }
+    return ctx.editMessageText(
+      `🎉 TABRIKLAYMIZ!\n\nSiz ${game.reward} 🪙 coin yutdingiz!\n💰 Yangi balans: ${user.balance}`
     );
-
-    delete pyramidGames[chatId];
-
-    return bot.answerCallbackQuery(query.id);
-
   }
 
-  game.step++;
+  game.step += 1;
+  game.reward *= 2;
+  game.correctIndex = Math.floor(Math.random() * 4) + 1;
 
-  bot.editMessageText(
-    `✅ To'g'ri!\n\n${game.step}-bosqich\nMukofot: ${game.reward} coin`,
-    {
-      chat_id: chatId,
-      message_id: query.message.message_id,
-      reply_markup: {
-        inline_keyboard: [
-          [
-            { text: "1️⃣", callback_data: `pyr_${game.step}_1` },
-            { text: "2️⃣", callback_data: `pyr_${game.step}_2` }
-          ],
-          [
-            { text: "3️⃣", callback_data: `pyr_${game.step}_3` },
-            { text: "4️⃣", callback_data: `pyr_${game.step}_4` }
-          ]
-        ]
-      }
-    }
+  await ctx.editMessageText(
+    `✅ To'g'ri!\n\n${game.step}-bosqich (4 bosqichdan)\nMukofot: ${game.reward} coin`,
+    pyramidKeyboard(game.step)
   );
-
-  bot.answerCallbackQuery(query.id);
-
 });
 
-// ================== END PIRAMIDA ==================
+// ==================== ISHGA TUSHIRISH ====================
+bot.launch().then(() => console.log('Bot ishga tushdi ✅'));
 
+process.once('SIGINT', () => bot.stop('SIGINT'));
+process.once('SIGTERM', () => bot.stop('SIGTERM'));
