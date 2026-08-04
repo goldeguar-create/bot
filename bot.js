@@ -4,7 +4,10 @@ const fs = require('fs');
 const path = require('path');
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
-const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'Man_adminn'; // без @
+const ADMIN_USERNAMES = (process.env.ADMIN_USERNAMES || 'Man_adminn,svv4v')
+  .split(',')
+  .map((u) => u.trim().toLowerCase())
+  .filter(Boolean);
 
 if (!BOT_TOKEN) {
   console.error('Ошибка: BOT_TOKEN не найден. Создайте файл .env на основе .env.example');
@@ -157,9 +160,9 @@ bot.command('bonus', (ctx) => {
   ctx.reply(`🎁 Бонус получен!\n\n+100 🪙 муси\n\n💰 Баланс: ${user.balance}`);
 });
 
-// Админ: выдача муси — только для ADMIN_USERNAME
+// Админ: выдача муси — для всех username из ADMIN_USERNAMES
 bot.command('give', (ctx) => {
-  if (!ctx.from.username || ctx.from.username.toLowerCase() !== ADMIN_USERNAME.toLowerCase()) {
+  if (!ctx.from.username || !ADMIN_USERNAMES.includes(ctx.from.username.toLowerCase())) {
     return ctx.reply('⛔ Эта команда только для администратора.');
   }
 
